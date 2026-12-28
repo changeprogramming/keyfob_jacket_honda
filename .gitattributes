@@ -1,0 +1,10 @@
+# Treat CAD / mesh / media files as binary (no diffs, no line-ending conversion)
+*.stl    binary
+*.FCStd  binary
+*.blend  binary
+*.mp4    binary
+*.png    binary
+*.pdf    binary
+# Text CAD formats: keep LF so the files are byte-identical across platforms
+*.dxf    text eol=lf
+*.svg    text eol=lf

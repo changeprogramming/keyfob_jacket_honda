@@ -1,0 +1,96 @@
+{
+  "params": {
+    "material": "AISI 304 stainless, 2B finish, annealed",
+    "t": 0.5,
+    "R": 0.5,
+    "K": 0.42,
+    "clr_w": 0.3,
+    "clr_t": 0.3,
+    "end_clr": 0.3,
+    "cover": 50.0,
+    "gapA": 0.2,
+    "ear_len": 6.0,
+    "ear_inset": 0.5,
+    "relief_past": 0.5,
+    "end_tongue_w": 12.0,
+    "end_tongue_len": 4.0,
+    "hem_tongue_w": 10.0,
+    "hem_tongue_len": 5.0,
+    "notch_r": 6.5,
+    "finger_len": 10.0,
+    "finger_w": 5.0,
+    "finger_slot": 0.6,
+    "finger_hole_d": 1.0,
+    "finger_set_deg": 2.0,
+    "corner_r": 0.3,
+    "nsub": 12,
+    "flip_fob_z": null
+  },
+  "BA90": 1.1152653920243765,
+  "BD90": 0.8847346079756235,
+  "BA180": 1.4451326206513047,
+  "fob_envelope": {
+    "L": 66.02624327841457,
+    "W": 36.17196528216914,
+    "T": 14.255098555542409
+  },
+  "cavity": {
+    "W": 36.47196528216914,
+    "T": 14.55509855554241,
+    "L": 50.3
+  },
+  "blank": {
+    "w": 138.7872,
+    "h": 77.0307,
+    "area_mm2": 7652.307911700004
+  },
+  "cross_section_unroll": {
+    "A": [
+      0.0,
+      35.272
+    ],
+    "b1": [
+      35.272,
+      36.387
+    ],
+    "sideA": [
+      36.387,
+      49.942
+    ],
+    "b3": [
+      49.942,
+      51.058
+    ],
+    "top": [
+      51.058,
+      86.53
+    ],
+    "b4": [
+      86.53,
+      87.645
+    ],
+    "sideB": [
+      87.645,
+      101.7
+    ],
+    "b2": [
+      101.7,
+      102.815
+    ],
+    "B": [
+      102.815,
+      138.787
+    ]
+  },
+  "fit": {
+    "clearance_width_per_side": 0.14999999999999858,
+    "clearance_thickness_per_side": 0.15000000000000036,
+    "fob_length_inside": 50.0,
+    "fob_length_exposed": 16.02624327841457,
+    "fob_max_width_inside": 36.17196528216914,
+    "fob_max_thick_inside": 14.255098555542409,
+    "ear_interference_points": 0,
+    "spring_finger_tip_inset": 0.3492076949174773,
+    "spring_finger_preload_per_side": 0.1992076949174787
+  }
+}
