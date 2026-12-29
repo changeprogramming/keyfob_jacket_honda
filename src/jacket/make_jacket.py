@@ -44,12 +44,23 @@ P = dict(
     clr_t=0.30,      # total clearance across the thickness
     end_clr=0.30,    # clearance between fob tip and closed end
     cover=50.0,      # length of fob inside the jacket (taper starts at ~52 mm)
-    gapA=0.20,       # inner floor edge clearance to side-B bend
     ear_len=6.0,     # corner ear length (inward from side wall)
-    ear_inset=0.50,  # ear inset from side-wall bend tangents (bend relief width)
+    ear_inset=0.60,  # ear inset from side-wall edges (bend relief width / clears B6 radius)
     relief_past=0.50,  # relief depth past the bend tangent line
-    end_tongue_w=12.0, end_tongue_len=4.0,   # closed-end lock tongue (folds under bottom)
-    hem_tongue_w=10.0, hem_tongue_len=5.0,   # open-end seam wrap tab (180 deg hem)
+    # floor lock: tabs on the side-wall free edges -> slots in the floor -> clinched 90 deg
+    tab_x=None,      # cavity-x centres of the tabs per side; None = [mid-length]
+    tab_w=6.0,       # tab width (along the jacket length)
+    tab_through=0.10,  # straight tab length beyond the floor thickness before the clinch bend
+    tab_R=0.25,      # clinch bend inside radius (hand-folded around the slot edge)
+    tab_leg=2.0,     # clinched leg length (lies flat on the outside of the floor)
+    tab_chamfer=0.8,  # 45 deg lead-in chamfer on the tab tip corners
+    slot_clr_in=0.25,  # slot clearance on the cavity side of the tab (mandrel blocks inward flex)
+    slot_clr_out=0.05,  # slot clearance on the outer side (fingers push the wall onto this edge)
+    slot_clr_x=0.40,   # slot clearance per end along the tab width (floor swings in on an arc;
+                       # x is located by the B6 hinge, so this play costs no stiffness)
+    slot_web=1.25,   # floor material between slot and floor edge (local boss)
+    boss_margin=2.0,  # boss length beyond each slot end (at the floor edge)
+    boss_chamfer=True,  # 45 deg ramps at the boss ends (no square shoulders to snag)
     notch_r=6.5,     # thumb notch radius (top panel, open end)
     finger_len=10.0, finger_w=5.0, finger_slot=0.60, finger_hole_d=1.0,
     finger_set_deg=2.0,   # inward set of spring fingers (~0.35 mm at the tip)
@@ -61,8 +72,6 @@ P = dict(
 
 t, R, K = P["t"], P["R"], P["K"]
 BA90 = math.pi / 2 * (R + K * t)                 # bend allowance, 90 deg
-R_HEM = t / 2                                     # hem wraps around one sheet thickness
-BA180 = math.pi * (R_HEM + K * t)
 OSSB = R + t                                      # outside setback (90 deg)
 BD90 = 2 * OSSB - BA90                            # bend deduction
 
@@ -134,29 +143,29 @@ def measure_fob(path):
 
 # ----------------------------------------------------------------------------- flat pattern
 def build(fob):
+    """v2 layout: cross-shaped blank.  Top panel in the centre, side walls left/right,
+    closed-end flap (B5) above it and a single floor panel hinged on the end flap (B6).
+    Tabs on the side-wall free edges pass through slots in the floor and are clinched."""
     W_f, T_f = fob["ext"][1], fob["ext"][2]
     Wi = W_f + P["clr_w"]
     Ti = T_f + P["clr_t"]
     Lo = P["cover"] + P["end_clr"]                 # X of the open end
     Xs = R + t                                     # side-wall straight starts here (ear bend)
     Xn = Xs + P["relief_past"]                     # main bend zones start (corner relief)
-    Xf = R + 0.20                                  # floors start (clear end-flap bend)
-    LE = Ti - 2 * R + 2 * t                        # end flap straight length
+    LE = Ti - 2 * R                                # end flap straight (B5 -> B6)
+    LS = Ti - R                                    # side-wall straight (B3/B4 -> free edge on floor)
 
-    # cross-section unroll: (name, length)
-    segs = [("A", Wi - 2 * R - P["gapA"]), ("b1", BA90), ("sideA", Ti - 2 * R), ("b3", BA90),
-            ("top", Wi - 2 * R), ("b4", BA90), ("sideB", Ti - 2 * R + t), ("b2", BA90),
-            ("B", Wi - R)]
+    # cross-section unroll across the side walls / top: (name, length)
+    segs = [("sideA", LS), ("b3", BA90), ("top", Wi - 2 * R), ("b4", BA90), ("sideB", LS)]
     Y = {}
     y = 0.0
     for n, L in segs:
         Y[n] = (y, y + L); y += L
-    flatW = y
     yc = sum(Y["top"]) / 2
-    yAc = Y["A"][1] + R - Wi / 2                   # flat Y of the bottom centre on floor A
+    y_in0 = Y["top"][0] - R                        # flat Y of the side-A inner face (cavity y = 0)
+    half_out = Wi / 2 + t                          # half outer width (end flap / floor)
 
-    regions = {}     # name -> dict(rects=[...], parent_bend=..., zone_of=bend or None)
-    bends = {}       # name -> dict(o, n, BA, angle, sign, parent_region, label)
+    regions, bends = {}, {}
 
     def reg(name, rects, parent, zone=None):
         regions[name] = dict(geom=unary_union(rects), parent=parent, zone=zone)
@@ -165,93 +174,115 @@ def build(fob):
         bends[name] = dict(o=np.array(o, float), n=np.array(n, float), BA=BA, angle=ang,
                            sign=sign, parent=parent, label=label, axis=axis_len)
 
+    # tabs on the side-wall free edges (default: one per side at mid-length)
+    tab_x = P["tab_x"] if P["tab_x"] else [Lo / 2]
+    tw = P["tab_w"] / 2
+    t_str = t + P["tab_through"]                   # straight part that passes through the floor
+    BAt = math.pi / 2 * (P["tab_R"] + K * t)
+
     # root
     reg("top", [box(R, Y["top"][0], Lo, Y["top"][1])], None)
-    # side A chain (toward -Y)
-    bend("b3", "top", (0, Y["b3"][1]), (0, -1), BA90, 90, +1, "B3", (Xn, Lo))
-    reg("b3", [box(Xn, Y["b3"][0], Lo, Y["b3"][1])], "b3", zone="b3")
-    reg("sideA", [box(Xn, Y["sideA"][0], Lo, Y["sideA"][1]),
-                  box(Xs, Y["sideA"][0] + P["ear_inset"], Xn, Y["sideA"][1] - P["ear_inset"])], "b3")
-    bend("b1", "sideA", (0, Y["b1"][1]), (0, -1), BA90, 90, +1, "B1", (Xn, Lo))
-    reg("b1", [box(Xn, Y["b1"][0], Lo, Y["b1"][1])], "b1", zone="b1")
-    reg("A", [box(Xf, Y["A"][0], Lo, Y["A"][1])], "b1")
-    # open-end seam wrap (hem) on floor A
-    hw = P["hem_tongue_w"] / 2
-    bend("hem", "A", (Lo, 0), (1, 0), BA180, 180, -1, "H1", (yAc - hw, yAc + hw))
-    reg("hem", [box(Lo, yAc - hw, Lo + BA180, yAc + hw)], "hem", zone="hem")
-    reg("hemT", [box(Lo + BA180, yAc - hw, Lo + BA180 + P["hem_tongue_len"], yAc + hw)], "hem")
-    # side B chain (toward +Y)
-    bend("b4", "top", (0, Y["b4"][0]), (0, 1), BA90, 90, +1, "B4", (Xn, Lo))
-    reg("b4", [box(Xn, Y["b4"][0], Lo, Y["b4"][1])], "b4", zone="b4")
-    reg("sideB", [box(Xn, Y["sideB"][0], Lo, Y["sideB"][1]),
-                  box(Xs, Y["sideB"][0] + P["ear_inset"], Xn, Y["sideB"][1] - P["ear_inset"])], "b4")
-    bend("b2", "sideB", (0, Y["b2"][0]), (0, 1), BA90, 90, +1, "B2", (Xn, Lo))
-    reg("b2", [box(Xn, Y["b2"][0], Lo, Y["b2"][1])], "b2", zone="b2")
-    reg("B", [box(Xf, Y["B"][0], Lo - 0.10, Y["B"][1])], "b2")
+    for s, bz, sgn in (("A", "b3", -1), ("B", "b4", +1)):
+        side = "side" + s
+        edge_line = Y[bz][1] if sgn < 0 else Y[bz][0]      # top-panel edge
+        bend(bz, "top", (0, edge_line), (0, sgn), BA90, 90, +1, bz.upper().replace("B", "B"), (Xn, Lo))
+        reg(bz, [box(Xn, Y[bz][0], Lo, Y[bz][1])], bz, zone=bz)
+        reg(side, [box(Xn, Y[side][0], Lo, Y[side][1]),
+                   box(Xs, Y[side][0] + P["ear_inset"], Xn, Y[side][1] - P["ear_inset"])], bz)
+        free = Y[side][0] if sgn < 0 else Y[side][1]     # free edge (sits on the floor)
+        for k, xc_ in enumerate(tab_x):
+            tn = f"tab{s}{k}"
+            # straight through-slot part is rigid with the wall
+            ys0, ys1 = sorted((free, free + sgn * t_str))
+            regions[side]["geom"] = regions[side]["geom"].union(box(xc_ - tw, ys0, xc_ + tw, ys1))
+            o_t = free + sgn * t_str
+            bend(tn, side, (0, o_t), (0, sgn), BAt, 90, +1, f"T{s}{k + 1}", (xc_ - tw, xc_ + tw))
+            yz0, yz1 = sorted((o_t, o_t + sgn * BAt))
+            reg(tn + "Z", [box(xc_ - tw, yz0, xc_ + tw, yz1)], tn, zone=tn)
+            yl0, yl1 = sorted((o_t + sgn * BAt, o_t + sgn * (BAt + P["tab_leg"])))
+            reg(tn + "L", [box(xc_ - tw, yl0, xc_ + tw, yl1)], tn)
     # ears + spring fingers on both side walls
     ear_straight = P["ear_len"] - R
     fx1 = 30.3 + P["finger_len"] / 2               # finger root (open-end side)
     fx0 = fx1 - P["finger_len"]
-    fz = 0.5                                        # finger set zone length
+    fz = 0.5
+    fingers = {}
     for s in ("A", "B"):
         side = "side" + s
         y0, y1 = Y[side][0] + P["ear_inset"], Y[side][1] - P["ear_inset"]
         bend("ear" + s, side, (Xs, 0), (-1, 0), BA90, 90, +1, "E" + s, (y0, y1))
         reg("earZ" + s, [box(Xs - BA90, y0, Xs, y1)], "ear" + s, zone="ear" + s)
         reg("ear" + s, [box(Xs - BA90 - ear_straight, y0, Xs - BA90, y1)], "ear" + s)
-        cy = sum(Y[side]) / 2
+        # finger centred on the cavity height (Ti/2 from the free edge)
+        cy = Y[side][0] + Ti / 2 if s == "A" else Y[side][1] - Ti / 2
+        fingers[s] = cy
         fw = P["finger_w"] / 2
         bend("fin" + s, side, (fx1, 0), (-1, 0), fz, P["finger_set_deg"], +1, "F" + s, (cy - fw, cy + fw))
         reg("finZ" + s, [box(fx1 - fz, cy - fw, fx1, cy + fw)], "fin" + s, zone="fin" + s)
         reg("fin" + s, [box(fx0, cy - fw, fx1 - fz, cy + fw)], "fin" + s)
-    # closed-end flap (from top) + lock tongue under the bottom
+        regions[side]["geom"] = regions[side]["geom"].difference(
+            regions["fin" + s]["geom"].union(regions["finZ" + s]["geom"]))
+    # closed-end flap (B5, from top) and floor (B6, from end flap)
     bend("bE", "top", (R, 0), (-1, 0), BA90, 90, +1, "B5", Y["top"])
     reg("bE", [box(R - BA90, Y["top"][0], R, Y["top"][1])], "bE", zone="bE")
     xe1 = R - BA90
     Xe = xe1 - LE
-    wing = Wi / 2 + t
     reg("endF", [box(Xe, Y["top"][0], xe1, Y["top"][1]),
-                 box(Xe, yc - wing, xe1 - P["relief_past"], yc + wing)], "bE")
-    tw = P["end_tongue_w"] / 2
-    bend("bT", "endF", (Xe, 0), (-1, 0), BA90, 90, +1, "B6", (yc - tw, yc + tw))
-    reg("bT", [box(Xe - BA90, yc - tw, Xe, yc + tw)], "bT", zone="bT")
-    reg("endT", [box(Xe - BA90 - P["end_tongue_len"], yc - tw, Xe - BA90, yc + tw)], "bT")
-
-    # side-wall regions exclude their finger areas
-    for s in ("A", "B"):
-        g = regions["fin" + s]["geom"].union(regions["finZ" + s]["geom"])
-        regions["side" + s]["geom"] = regions["side" + s]["geom"].difference(g)
+                 box(Xe, yc - half_out, xe1 - P["relief_past"], yc + half_out)], "bE")
+    bend("bF", "endF", (Xe, 0), (-1, 0), BA90, 90, +1, "B6", (yc - half_out, yc + half_out))
+    reg("bF", [box(Xe - BA90, yc - half_out, Xe, yc + half_out)], "bF", zone="bF")
+    Xf0 = Xe - BA90                                 # floor straight starts (cavity x = R)
+    Xf1 = Xf0 - (Lo - R)                            # floor open edge (cavity x = Lo)
+    def fx(x_cav): return Xf0 - (x_cav - R)         # cavity x -> flat X on the floor
+    floor = [box(Xf1, yc - half_out, Xf0, yc + half_out)]
+    slots = []
+    ci, co, cxc, web, bm = P["slot_clr_in"], P["slot_clr_out"], P["slot_clr_x"], P["slot_web"], P["boss_margin"]
+    for xc_ in tab_x:
+        xa, xb = sorted((fx(xc_ - tw - cxc), fx(xc_ + tw + cxc)))
+        for ya, yb, yboss in ((y_in0 - t - co, y_in0 + ci, y_in0 - t - co - web),
+                              (y_in0 + Wi - ci, y_in0 + Wi + t + co, y_in0 + Wi + t + co + web)):
+            slots.append(box(xa, ya, xb, yb))
+            edge = y_in0 - t if yboss < ya else y_in0 + Wi + t          # nominal floor edge
+            proud = abs(yboss - edge)
+            ch = proud if P["boss_chamfer"] else 0.0
+            assert xa - bm + ch <= xa - 0.3, "boss chamfer would thin the web at the slot ends"
+            floor.append(Polygon([(xa - bm, edge), (xa - bm + ch, yboss), (xb + bm - ch, yboss),
+                                  (xb + bm, edge)]).buffer(0))                      # local boss
+    reg("floor", floor, "bF")
 
     # ---- cut outline
     outline = unary_union([r["geom"] for r in regions.values()])
-    cutouts = []
-    # relief slots at tongue roots (concave corners on a bend tangent)
-    sw = 0.6
-    for (xa, xb, yy0, yy1) in ((Xe, Xe + P["relief_past"], yc - tw - sw, yc - tw),
-                               (Xe, Xe + P["relief_past"], yc + tw, yc + tw + sw),
-                               (Lo - P["relief_past"], Lo, yAc - hw - sw, yAc - hw),
-                               (Lo - P["relief_past"], Lo, yAc + hw, yAc + hw + sw)):
-        cutouts.append(box(xa, yy0, xb, yy1))
+    cutouts = list(slots)
+    c_ = P["tab_chamfer"]
+    if c_ > 0:                                     # lead-in chamfers on the tab tips
+        for s, sgn in (("A", -1), ("B", +1)):
+            free = Y["side" + s][0] if sgn < 0 else Y["side" + s][1]
+            tip = free + sgn * (t_str + BAt + P["tab_leg"])
+            for xc_ in tab_x:
+                for xe_, dx in ((xc_ - tw, +1), (xc_ + tw, -1)):
+                    cutouts.append(Polygon([(xe_ - dx, tip + sgn), (xe_ + dx * c_, tip + sgn),
+                                            (xe_ + dx * c_, tip), (xe_, tip - sgn * c_), (xe_ - dx, tip - sgn * c_)]))
     for s in ("A", "B"):
-        cy = sum(Y["side" + s]) / 2
+        cy = fingers[s]
         fw = P["finger_w"] / 2
         g = P["finger_slot"]
-        slot = box(fx0 - g, cy - fw - g, fx1, cy + fw + g).difference(box(fx0, cy - fw, fx1 + 1, cy + fw))
-        cutouts.append(slot)
+        cutouts.append(box(fx0 - g, cy - fw - g, fx1, cy + fw + g).difference(box(fx0, cy - fw, fx1 + 1, cy + fw)))
         for sgn in (-1, 1):
             cutouts.append(Point(fx1, cy + sgn * (fw + g / 2)).buffer(P["finger_hole_d"] / 2, quad_segs=16))
     cutouts.append(Point(Lo, yc).buffer(P["notch_r"], quad_segs=32))
-    # round concave reliefs (closing) and convex corners (opening)
     o = outline.buffer(0.25, join_style="round", quad_segs=8).buffer(-0.25, join_style="round", quad_segs=8)
     o = o.difference(unary_union(cutouts))
     r = P["corner_r"]
     o = o.buffer(-r, join_style="round", quad_segs=8).buffer(r, join_style="round", quad_segs=8)
+    # lead-in: round the tab tips more generously so they find the slots
     o = shapely.set_precision(o, 1e-4)
     if isinstance(o, MultiPolygon):
         raise SystemExit("outline split into several pieces – check parameters")
+    for sl in slots:   # slots must survive the corner rounding intact
+        a_ = o.intersection(sl).area; assert a_ < 1e-3 * sl.area, f"slot filled by rounding ({a_:.4f} of {sl.area:.3f} mm2)"
 
-    geo = dict(Wi=Wi, Ti=Ti, Lo=Lo, Xs=Xs, Xn=Xn, Xf=Xf, LE=LE, Y=Y, yc=yc, yAc=yAc, Xe=Xe,
-               flatW=flatW, fx0=fx0, fx1=fx1)
+    geo = dict(Wi=Wi, Ti=Ti, Lo=Lo, Xs=Xs, Xn=Xn, LE=LE, LS=LS, Y=Y, yc=yc, Xe=Xe, Xf0=Xf0, Xf1=Xf1,
+               y_in0=y_in0, fx0=fx0, fx1=fx1, tab_x=tab_x, t_str=t_str, BAt=BAt, slots=slots)
     return o, regions, bends, geo
 
 
@@ -295,21 +326,22 @@ def fold_points(P2, rname, regions, bends, ang):
 
 
 SCHEDULE = [  # (bend(s), start frame, end frame, caption)
-    (("b1", "b2"), 15, 55, "1-2  Press brake: floor flanges B1 + B2  90°"),
-    (("b3",), 60, 100, "3  Press brake: side A to top  B3  90°"),
-    (("b4",), 105, 150, "4  Close B4 over the mandrel (floor B wraps under floor A)"),
-    (("hem",), 155, 180, "5  Hem the seam wrap tab H1  180° around the open end"),
-    (("earA", "earB"), 185, 205, "6  Fold corner ears EA + EB  90° inward"),
-    (("bE",), 210, 245, "7  Fold the closed-end flap B5  90° over the ears"),
-    (("bT",), 250, 265, "8  Fold the lock tongue B6  90° under the bottom"),
-    (("finA", "finB"), 268, 278, "9  Set the spring fingers ~0.35 mm inward"),
+    (("b3",), 15, 55, "1  Press brake: side wall A  B3  90°"),
+    (("b4",), 60, 100, "2  Press brake: side wall B  B4  90°  (U-channel)"),
+    (("earA", "earB"), 105, 125, "3  Fold corner ears EA + EB  90° inward"),
+    (("bE",), 130, 165, "4  Fold the closed-end flap B5  90° over the ears"),
+    (("bF",), 170, 215, "5  Close the floor B6  90° on the mandrel – tabs enter the slots"),
+    ("TABS", 220, 245, "6  Clinch tabs TA + TB  90° flat under the floor"),
+    (("finA", "finB"), 250, 262, "7  Set the spring fingers ~0.35 mm inward"),
 ]
-FOLD_END = 280
+FOLD_END = 266
 
 
 def angles_at(frame, bends):
     a = {}
     for names, f0, f1, _ in SCHEDULE:
+        if names == "TABS":
+            names = [n for n in bends if n.startswith("tab")]
         s = min(max((frame - f0) / (f1 - f0), 0), 1)
         s = s * s * (3 - 2 * s)
         for n in names:
@@ -405,6 +437,7 @@ def write_svg(path, polys, lines, umin, vmax, W, H, color):
 
 # ----------------------------------------------------------------------------- main
 def main():
+    preview = "--preview" in sys.argv     # drawing only, into build/preview (fabrication untouched)
     print("measuring fob ...")
     fob = measure_fob(P["stl"])
     L_f, W_f, T_f = fob["ext"]
@@ -462,8 +495,14 @@ def main():
         texts.append((mid[0] + 0.4, mid[1] + 0.4, 1.2,
                       f"{b['label']} {'UP' if b['sign'] > 0 else 'DN'} {b['angle']:g}"))
 
-    write_dxf(os.path.join(FAB, "keyfob_jacket_CUT.dxf"), {"CUT": dict(color=7, polys=cut_d)})
-    write_dxf(os.path.join(FAB, "keyfob_jacket_FLAT.dxf"), {
+    for sl in g["slots"]:
+        c_ = to_draw(np.array(sl.centroid.coords), X0)[0]
+        texts.append((c_[0] + 0.9, c_[1] - 0.5, 1.0, "SLOT"))
+    if preview:
+        pass
+    else:
+      write_dxf(os.path.join(FAB, "keyfob_jacket_CUT.dxf"), {"CUT": dict(color=7, polys=cut_d)})
+      write_dxf(os.path.join(FAB, "keyfob_jacket_FLAT.dxf"), {
         "CUT": dict(color=7, polys=cut_d),
         "BEND_UP": dict(color=5, lines=up_lines),
         "BEND_DOWN": dict(color=1, lines=dn_lines),
@@ -471,12 +510,12 @@ def main():
         "NOTES": dict(color=8, texts=texts + [(umin, vmin - 4, 2.0,
                       f"KEYFOB JACKET  t={t} {P['material']}  R={R} K={K}  INSIDE FACE UP")]),
     })
-    json.dump(dict(cut=[pl.tolist() for pl in cut_d],
-                   up=[[a.tolist(), b2.tolist()] for a, b2 in up_lines],
-                   down=[[a.tolist(), b2.tolist()] for a, b2 in dn_lines], t=t),
-              open(os.path.join(BUILD, "flat_geometry.json"), "w"))
-    write_svg(os.path.join(FAB, "keyfob_jacket_CUT.svg"), cut_d, [], umin, vmax, blankW, blankH, "#ff0000")
-    write_svg(os.path.join(FAB, "keyfob_jacket_MARK.svg"), [], marks, umin, vmax, blankW, blankH, "#0000ff")
+      json.dump(dict(cut=[pl.tolist() for pl in cut_d],
+                     up=[[a.tolist(), b2.tolist()] for a, b2 in up_lines],
+                     down=[[a.tolist(), b2.tolist()] for a, b2 in dn_lines], t=t),
+                open(os.path.join(BUILD, "flat_geometry.json"), "w"))
+      write_svg(os.path.join(FAB, "keyfob_jacket_CUT.svg"), cut_d, [], umin, vmax, blankW, blankH, "#ff0000")
+      write_svg(os.path.join(FAB, "keyfob_jacket_MARK.svg"), [], marks, umin, vmax, blankW, blankH, "#0000ff")
 
     # ---- shop drawing (1:1 on A4 landscape)
     import matplotlib; matplotlib.use("Agg")
@@ -499,29 +538,29 @@ def main():
     # 50 mm scale check bar
     fig.add_artist(plt.Line2D([ox / pw, (ox + 50) / pw], [18 / ph, 18 / ph], color="k", lw=1.2))
     fig.text(ox / pw, 13 / ph, "50 mm scale check – print at 100 % (no fit-to-page)", fontsize=6)
-    # bend table – Y positions measured from floor-A free edge (left edge), X from closed end
+    # bend table – Y from the side-A free edge, X from the open edge of the top panel
     Yd = g["Y"]
     def ctr(n): return sum(Yd[n]) / 2
+    nt = len(g["tab_x"])
     rows = [
-        ("1", "B1", "UP 90°", f"{ctr('b1'):.3f} from L edge", "brake"),
-        ("2", "B2", "UP 90°", f"{ctr('b2'):.3f} from L edge", "brake"),
-        ("3", "B3", "UP 90°", f"{ctr('b3'):.3f} from L edge", "brake"),
-        ("4", "B4", "UP 90°", f"{ctr('b4'):.3f} from L edge", "brake ~60°, close on mandrel"),
-        ("5", "H1", "DN 180° hem", f"open end, {P['hem_tongue_w']:g} wide", "hem around floor B"),
-        ("6", "EA/EB", "UP 90°", "closed-end ears", "pliers / hand seamer"),
-        ("7", "B5", "UP 90°", "end flap", "over mandrel"),
-        ("8", "B6", "UP 90°", "lock tongue", "under bottom, flatten"),
-        ("9", "FA/FB", f"UP ~{P['finger_set_deg']:g}°", "spring fingers", "set 0.3–0.4 mm in"),
+        ("1", "B3", "UP 90°", f"{ctr('b3'):.3f} from side-A edge", "brake"),
+        ("2", "B4", "UP 90°", f"{ctr('b4'):.3f} from side-A edge", "brake (U-channel)"),
+        ("3", "EA/EB", "UP 90°", "closed-end ears", "pliers / hand seamer"),
+        ("4", "B5", "UP 90°", f"{Lo - (R - BA90 / 2):.3f} from top open edge", "brake, 35 mm segment"),
+        ("5", "B6", "UP 90°", f"{g['LE'] + BA90:.3f} below B5", "close on mandrel, tabs in slots"),
+        ("6", "TA/TB", "UP 90°", f"{2 * nt} tabs, clinch inward", "pliers / flat punch"),
+        ("7", "FA/FB", f"UP ~{P['finger_set_deg']:g}°", "spring fingers", "set 0.3–0.4 mm in"),
     ]
     tx = (ox + blankW + 22) / pw
     fig.text(tx, 0.93, "KEYFOB JACKET – FLAT PATTERN", fontsize=11, weight="bold")
     info = [
         f"Material: {P['material']},  t = {t:.2f} mm",
         f"Inside bend radius R = {R:.2f}   K = {K:.2f}   BA90 = {BA90:.3f}   BD90 = {BD90:.3f}",
-        f"Hem: R = {R_HEM:.2f}  BA180 = {BA180:.3f}",
+        f"Tabs: {P['tab_w']:g} wide, clinch R {P['tab_R']:.2f} (BA {g['BAt']:.3f}), leg {P['tab_leg']:g}; "
+        f"slots {P['tab_w'] + 2 * P['slot_clr_x']:.2f} x {t + P['slot_clr_in'] + P['slot_clr_out']:.2f}",
         f"Cavity (inside): {Wi:.2f} W x {Ti:.2f} T x {Lo:.2f} L mm",
         f"Fob scan: {L_f:.2f} x {W_f:.2f} x {T_f:.2f} mm (+{P['clr_w']:.2f} / +{P['clr_t']:.2f} clearance)",
-        f"Blank: {blankW:.2f} x {blankH:.2f} mm   Scale 1:1   Units mm",
+        f"Blank: {blankW:.2f} x {blankH:.2f} mm, {outline.area:.0f} mm²   Scale 1:1   Units mm",
         "Drawn INSIDE FACE UP.  UP = toward viewer.",
     ]
     for i, s in enumerate(info): fig.text(tx, 0.885 - i * 0.03, s, fontsize=6.5)
@@ -532,21 +571,28 @@ def main():
                  fontsize=5.6, family="monospace")
     notes = [
         "NOTES",
-        "1. Grain (rolling direction) across Y – perpendicular to B1-B4.",
-        "2. Deburr all edges; break the inside edge of the open end.",
+        "1. Grain (rolling direction) across the long bends B3/B4 (left-right as drawn).",
+        "2. Deburr all edges (esp. slots + tab tips); break the inside edge of the open end.",
         "3. Laser kerf not compensated (fiber ~0.03 mm) – set in CAM if desired.",
-        f"4. Overbend ~2-3° for springback. Check 90° on B1-B3 before B4.",
+        f"4. Overbend ~2-3° for springback. Check 90° on B3/B4 before B5.",
         f"5. Mandrel: {Wi - 0.02:.2f} x {Ti - 0.02:.2f} mm bar, R0.5 corners, >= 60 long",
-        "   (steel/alu) – close B4, H1, B5, B6 over it in a vise.",
-        "6. Floor A (inner) must sit INSIDE floor B (outer) – side B is 0.5 taller.",
+        "   (steel/alu) – insert from the open end, close B6 over it in a vise.",
+        "6. Side-wall edges sit on the floor's inside face; tabs pass through the slots.",
         "7. Test strip first: bend 3 x 20 mm flange, measure, re-run with new K.",
     ]
     for i, s in enumerate(notes):
         fig.text(tx, 0.37 - i * 0.028, s, fontsize=6, weight="bold" if i == 0 else None)
-    with PdfPages(os.path.join(FAB, "keyfob_jacket_DRAWING.pdf")) as pdf:
+    pdir = os.path.join(BUILD, "preview") if preview else FAB
+    os.makedirs(pdir, exist_ok=True)
+    with PdfPages(os.path.join(pdir, "keyfob_jacket_DRAWING.pdf")) as pdf:
         pdf.savefig(fig)
-    fig.savefig(os.path.join(MEDIA, "drawing.png"), dpi=150)
+    fig.savefig(os.path.join(pdir if preview else MEDIA, "drawing.png"), dpi=150)
     plt.close(fig)
+    print(f"  blank {blankW:.2f} x {blankH:.2f} mm, area {outline.area:.0f} mm2, BA90 {BA90:.4f}, "
+          f"cavity {Wi:.2f} x {Ti:.2f} x {Lo:.2f}")
+    if preview:
+        print("  preview drawing ->", pdir)
+        return
 
     # ---- fold animation data
     V2, T3, rid, names = triangulate(outline, regions, bends, P["nsub"])
@@ -579,7 +625,7 @@ def main():
                         captions=np.array(json.dumps(captions)), fold_end=FOLD_END)
     print(f"  mesh: {len(first)} verts, {len(T3)} tris, {len(frames)} states")
 
-    rep = dict(params=P, BA90=BA90, BD90=BD90, BA180=BA180, fob_envelope=dict(L=L_f, W=W_f, T=T_f),
+    rep = dict(params=P, BA90=BA90, BD90=BD90, fob_envelope=dict(L=L_f, W=W_f, T=T_f),
                cavity=dict(W=Wi, T=Ti, L=Lo), blank=dict(w=blankW, h=blankH, area_mm2=outline.area),
                cross_section_unroll={k: [round(v[0], 3), round(v[1], 3)] for k, v in g["Y"].items()},
                fit=fit)

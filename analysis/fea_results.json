@@ -1,0 +1,237 @@
+{
+  "material": {
+    "E": 193000.0,
+    "nu": 0.29,
+    "Sy": 205.0,
+    "Su": 515.0
+  },
+  "F_per_jaw": 100.0,
+  "pad_mm": 12.0,
+  "mesh_mm": 0.5,
+  "results": {
+    "LC1_squeeze_faces_noears": {
+      "iterations": 12,
+      "contact_active": "90/178",
+      "jaw_closure_mm_per_100N": 3.1507,
+      "max_disp_mm": 3.4603,
+      "peak_vm_MPa_per_100N": 697.9,
+      "peak_by_panel": {
+        "end": 257.7,
+        "floor": 422.7,
+        "floor_under_pad": 536.9,
+        "top": 314.7,
+        "top_under_pad": 705.4,
+        "wallA": 697.9,
+        "wallB": 697.9
+      },
+      "tab_forces_per_100N": {
+        "A": {
+          "Fy_N": 21.88,
+          "Fz_N": -0.28
+        },
+        "B": {
+          "Fy_N": -21.87,
+          "Fz_N": -0.38
+        }
+      },
+      "force_to_first_yield_N": 29.4,
+      "force_to_close_0p15_fob_gap_N": 4.8
+    },
+    "LC2_squeeze_sides_noears": {
+      "iterations": 3,
+      "contact_active": "174/178",
+      "jaw_closure_mm_per_100N": 1.8622,
+      "max_disp_mm": 2.2967,
+      "peak_vm_MPa_per_100N": 1593.9,
+      "peak_by_panel": {
+        "end": 21.9,
+        "floor": 532.6,
+        "top": 449.2,
+        "wallA": 1593.9,
+        "wallA_under_pad": 337.1,
+        "wallB": 1593.9,
+        "wallB_under_pad": 337.1
+      },
+      "tab_forces_per_100N": {
+        "A": {
+          "Fy_N": -37.1,
+          "Fz_N": -0.01
+        },
+        "B": {
+          "Fy_N": 37.1,
+          "Fz_N": -0.01
+        }
+      },
+      "force_to_first_yield_N": 12.9,
+      "force_to_close_0p15_fob_gap_N": 8.1
+    },
+    "LC3_racking_shear_noears": {
+      "iterations": 14,
+      "contact_active": "78/178",
+      "jaw_closure_mm_per_100N": 2.6312,
+      "max_disp_mm": 2.8539,
+      "peak_vm_MPa_per_100N": 1738.3,
+      "peak_by_panel": {
+        "end": 525.7,
+        "floor": 972.2,
+        "floor_under_pad": 324.5,
+        "top": 514.7,
+        "top_under_pad": 928.0,
+        "wallA": 1738.3,
+        "wallB": 1651.9
+      },
+      "tab_forces_per_100N": {
+        "A": {
+          "Fy_N": -59.76,
+          "Fz_N": -20.54
+        },
+        "B": {
+          "Fy_N": -60.02,
+          "Fz_N": 0.86
+        }
+      },
+      "force_to_first_yield_N": 11.8,
+      "force_to_close_0p15_fob_gap_N": 5.7
+    },
+    "LC4_long_shear_noears": {
+      "iterations": 10,
+      "contact_active": "2/178",
+      "jaw_closure_mm_per_100N": 0.0407,
+      "max_disp_mm": 5.2267,
+      "peak_vm_MPa_per_100N": 1115.4,
+      "peak_by_panel": {
+        "end": 1070.8,
+        "floor": 509.6,
+        "floor_under_pad": 287.1,
+        "top": 902.4,
+        "top_under_pad": 428.4,
+        "wallA": 1115.4,
+        "wallB": 1115.4
+      },
+      "tab_forces_per_100N": {
+        "A": {
+          "Fy_N": 4.48,
+          "Fz_N": -32.0
+        },
+        "B": {
+          "Fy_N": -4.48,
+          "Fz_N": -31.8
+        }
+      },
+      "force_to_first_yield_N": 18.4,
+      "force_to_close_0p15_fob_gap_N": 369.0
+    },
+    "LC1_squeeze_faces_ears": {
+      "iterations": 19,
+      "contact_active": "90/178",
+      "jaw_closure_mm_per_100N": 3.1308,
+      "max_disp_mm": 2.9454,
+      "peak_vm_MPa_per_100N": 696.1,
+      "peak_by_panel": {
+        "end": 258.9,
+        "floor": 423.8,
+        "floor_under_pad": 538.6,
+        "top": 312.9,
+        "top_under_pad": 704.3,
+        "wallA": 696.1,
+        "wallB": 696.1
+      },
+      "tab_forces_per_100N": {
+        "A": {
+          "Fy_N": 20.95,
+          "Fz_N": 1.74
+        },
+        "B": {
+          "Fy_N": -20.94,
+          "Fz_N": 1.74
+        }
+      },
+      "force_to_first_yield_N": 29.4,
+      "force_to_close_0p15_fob_gap_N": 4.8
+    },
+    "LC2_squeeze_sides_ears": {
+      "iterations": 1,
+      "contact_active": "178/178",
+      "jaw_closure_mm_per_100N": 1.8618,
+      "max_disp_mm": 2.2976,
+      "peak_vm_MPa_per_100N": 1593.7,
+      "peak_by_panel": {
+        "end": 15.1,
+        "floor": 532.5,
+        "top": 449.2,
+        "wallA": 1593.7,
+        "wallA_under_pad": 336.9,
+        "wallB": 1593.7,
+        "wallB_under_pad": 336.9
+      },
+      "tab_forces_per_100N": {
+        "A": {
+          "Fy_N": -36.96,
+          "Fz_N": -0.03
+        },
+        "B": {
+          "Fy_N": 36.97,
+          "Fz_N": -0.03
+        }
+      },
+      "force_to_first_yield_N": 12.9,
+      "force_to_close_0p15_fob_gap_N": 8.1
+    },
+    "LC3_racking_shear_ears": {
+      "iterations": 17,
+      "contact_active": "94/178",
+      "jaw_closure_mm_per_100N": 1.7982,
+      "max_disp_mm": 3.4444,
+      "peak_vm_MPa_per_100N": 1509.5,
+      "peak_by_panel": {
+        "end": 149.0,
+        "floor": 779.8,
+        "floor_under_pad": 330.6,
+        "top": 383.4,
+        "top_under_pad": 987.5,
+        "wallA": 1509.5,
+        "wallB": 1442.2
+      },
+      "tab_forces_per_100N": {
+        "A": {
+          "Fy_N": -57.52,
+          "Fz_N": -15.2
+        },
+        "B": {
+          "Fy_N": -57.4,
+          "Fz_N": -0.0
+        }
+      },
+      "force_to_first_yield_N": 13.6,
+      "force_to_close_0p15_fob_gap_N": 8.3
+    },
+    "LC4_long_shear_ears": {
+      "iterations": 7,
+      "contact_active": "2/178",
+      "jaw_closure_mm_per_100N": 0.0085,
+      "max_disp_mm": 1.1249,
+      "peak_vm_MPa_per_100N": 344.1,
+      "peak_by_panel": {
+        "end": 154.9,
+        "floor": 344.1,
+        "floor_under_pad": 297.7,
+        "top": 281.1,
+        "top_under_pad": 427.3,
+        "wallA": 312.9,
+        "wallB": 312.9
+      },
+      "tab_forces_per_100N": {
+        "A": {
+          "Fy_N": -1.56,
+          "Fz_N": -14.74
+        },
+        "B": {
+          "Fy_N": 1.56,
+          "Fz_N": -14.74
+        }
+      },
+      "force_to_first_yield_N": 59.6,
+      "force_to_close_0p15_fob_gap_N": 1756.1
+    }
+  }
+}

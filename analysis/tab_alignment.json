@@ -1,0 +1,44 @@
+{
+  "final": {
+    "TA1": {
+      "x_clear_lo": 0.4,
+      "x_clear_hi": 0.4,
+      "y_clear_inner": 0.21,
+      "y_clear_outer": 0.09,
+      "tab_depth_below_floor_mid": 0.39
+    },
+    "TB1": {
+      "x_clear_lo": 0.4,
+      "x_clear_hi": 0.4,
+      "y_clear_inner": 0.21,
+      "y_clear_outer": 0.09,
+      "tab_depth_below_floor_mid": 0.39
+    }
+  },
+  "insertion": {
+    "min_x_clearance": 0.378,
+    "at_B6_angle_deg": 84.7,
+    "min_far_end": 0.378,
+    "min_near_end": 0.4,
+    "first_contact_angle_deg": 81.8,
+    "slot_clr_x": 0.4,
+    "tab_chamfer": 0.8
+  },
+  "tolerance": {
+    "sigmas": {
+      "laser": 0.02,
+      "bend_loc": 0.05,
+      "bend_ang_deg": 0.5,
+      "K": 0.03,
+      "mandrel": 0.01,
+      "b5_skew_deg": 0.1
+    },
+    "x_err_3sigma": 0.234,
+    "y_err_3sigma_on_mandrel": 0.159,
+    "y_err_3sigma_walls_free": 0.401,
+    "drop_in_probability_on_mandrel": 0.8262,
+    "drop_in_probability_walls_free": 0.6124,
+    "assemble_probability_on_mandrel_with_outward_nudge": 1.0,
+    "x_only_probability": 1.0
+  }
+}

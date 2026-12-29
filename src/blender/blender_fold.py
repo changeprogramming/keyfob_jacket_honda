@@ -64,8 +64,14 @@ me = bpy.data.meshes.new("JacketSheet")
 me.from_pydata([tuple(v) for v in flat], [], [tuple(f) for f in tris])
 me.update()
 jacket = bpy.data.objects.new("Jacket", me)
-sc.collection.objects.link(jacket)
-jacket.data.materials.append(material("Stainless", (0.80, 0.80, 0.82), 1.0, 0.28))
+outlined = bpy.data.collections.new("Outlined")       # objects that get Freestyle edge lines
+sc.collection.children.link(outlined)
+outlined.objects.link(jacket)
+# three materials so the faces read apart: inside face (warm satin), outside face (steel),
+# and the 0.5 mm cut edges (dark) – assigned by the Solidify modifier below
+jacket.data.materials.append(material("Inside", (0.88, 0.80, 0.66), 0.55, 0.40))
+jacket.data.materials.append(material("Outside", (0.74, 0.76, 0.80), 0.75, 0.34))
+jacket.data.materials.append(material("CutEdge", (0.04, 0.04, 0.05), 0.0, 0.55))
 sk0 = jacket.shape_key_add(name="Basis", from_mix=False)
 keys = []
 for i in range(1, len(frames)):
@@ -80,6 +86,8 @@ for i, k in keys:
         k.value = 0.0; k.keyframe_insert("value", frame=int(frames[i + 1]))
 sol = jacket.modifiers.new("Thickness", "SOLIDIFY")
 sol.thickness = t; sol.offset = 0.0; sol.use_even_offset = True
+sol.material_offset = 1          # new shell = outside face (mesh normals point to the inside face)
+sol.material_offset_rim = 2      # cut edges
 
 # ---------------------------------------------------------------- keyfob
 bpy.ops.wm.stl_import(filepath=os.path.join(ROOT, "scan", "keyfob.stl"))
@@ -90,7 +98,10 @@ dec = fob.modifiers.new("Decimate", "DECIMATE"); dec.ratio = 0.03
 bpy.context.view_layer.objects.active = fob
 bpy.ops.object.modifier_apply(modifier=dec.name)
 for p in fob.data.polygons: p.use_smooth = True
-fob.data.materials.append(material("FobPlastic", (0.025, 0.025, 0.03), 0.0, 0.45))
+fob.data.materials.append(material("FobPlastic", (0.06, 0.06, 0.065), 0.0, 0.38))
+for c in list(fob.users_collection):
+    c.objects.unlink(fob)
+outlined.objects.link(fob)
 
 # ---------------------------------------------------------------- assembly flip + slide in
 pivot = Vector((Lo / 2, yc, t / 2 + Ti / 2))
@@ -116,17 +127,35 @@ for f, hide in ((0, True), (FLIP1, True), (FLIP1 + 1, False)):
 # ---------------------------------------------------------------- stage, lights, camera
 bpy.ops.mesh.primitive_plane_add(size=2000, location=(0, 0, -1.8))
 ground = bpy.context.active_object; ground.name = "Ground"
-ground.data.materials.append(material("Ground", (0.32, 0.33, 0.35), 0.0, 0.8))
+ground.data.materials.append(material("Ground", (0.11, 0.115, 0.125), 0.0, 0.85))
+# world: the camera sees a darker backdrop, while reflections and ambient light still see a
+# brighter studio grey (keeps the metal from going dull)
 world = bpy.data.worlds.new("World"); sc.world = world; world.use_nodes = True
-world.node_tree.nodes["Background"].inputs[0].default_value = (0.42, 0.45, 0.50, 1)
-world.node_tree.nodes["Background"].inputs[1].default_value = 0.7
-for name, rotv, e in (("Key", (math.radians(40), math.radians(10), math.radians(-35)), 3.5),
-                      ("Fill", (math.radians(65), 0, math.radians(150)), 1.2)):
-    ld = bpy.data.lights.new(name, "SUN"); ld.energy = e; ld.angle = math.radians(8)
-    lo = bpy.data.objects.new(name, ld); lo.rotation_euler = rotv; sc.collection.objects.link(lo)
+wn, wl = world.node_tree.nodes, world.node_tree.links
+bg_cam = wn["Background"]; bg_cam.inputs[0].default_value = (0.13, 0.135, 0.15, 1); bg_cam.inputs[1].default_value = 1.0
+bg_env = wn.new("ShaderNodeBackground"); bg_env.inputs[0].default_value = (0.50, 0.53, 0.58, 1); bg_env.inputs[1].default_value = 0.45
+lp = wn.new("ShaderNodeLightPath"); mix = wn.new("ShaderNodeMixShader")
+out = wn["World Output"]
+wl.new(lp.outputs["Is Camera Ray"], mix.inputs[0])
+wl.new(bg_env.outputs[0], mix.inputs[1]); wl.new(bg_cam.outputs[0], mix.inputs[2])
+wl.new(mix.outputs[0], out.inputs["Surface"])
 
 target = bpy.data.objects.new("CamTarget", None); sc.collection.objects.link(target)
 target.location = (22, yc, 4)
+# three-point lighting with large soft area lights; the rim light sits behind the part, low,
+# so the folded edges and the far walls pick up bright highlights against the dark backdrop
+for name, loc, size, E, col, spread in (
+        ("Key",  (60, yc - 170, 190), 140, 1.1, (1.00, 0.95, 0.88), 70),
+        ("Fill", (200, yc + 90, 70), 180, 0.45, (0.82, 0.88, 1.00), 90),
+        ("Rim",  (-150, yc + 110, 60), 80, 3.0, (1.00, 1.00, 1.00), 40),
+        ("Top",  (25, yc, 260), 110, 0.35, (1.00, 1.00, 1.00), 60)):
+    d = (Vector(loc) - target.location).length
+    ld = bpy.data.lights.new(name, "AREA"); ld.shape = "DISK"; ld.size = size
+    ld.energy = E * 4 * math.pi * d * d / 4.0; ld.color = col
+    ld.spread = math.radians(spread)          # keep the light on the part, off the floor
+    lo = bpy.data.objects.new(name, ld); lo.location = loc; sc.collection.objects.link(lo)
+    tl = lo.constraints.new("TRACK_TO"); tl.target = target
+    tl.track_axis = "TRACK_NEGATIVE_Z"; tl.up_axis = "UP_Y"
 cd = bpy.data.cameras.new("Camera"); cd.lens = 38; cd.clip_start = 1; cd.clip_end = 5000
 cam = bpy.data.objects.new("Camera", cd); sc.collection.objects.link(cam); sc.camera = cam
 cam.location = (150, yc - 120, 125)
@@ -158,6 +187,22 @@ for eng in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
     except TypeError:
         pass
 sc.render.resolution_x, sc.render.resolution_y = 1280, 720
+# dark outlines on every sheet edge, fold crease and silhouette (jacket + fob only)
+sc.render.use_freestyle = True
+sc.render.line_thickness_mode = "ABSOLUTE"; sc.render.line_thickness = 1.1
+fs = bpy.context.view_layer.freestyle_settings
+fs.crease_angle = math.radians(120)
+ls = fs.linesets[0] if fs.linesets else fs.linesets.new("Edges")
+ls.select_by_collection = True; ls.collection = outlined
+ls.select_silhouette = ls.select_border = ls.select_crease = True
+if ls.linestyle is None:
+    ls.linestyle = bpy.data.linestyles.new("Outline")
+ls.linestyle.color = (0.02, 0.02, 0.025); ls.linestyle.thickness = 1.1
+try:                                              # a little more tonal contrast
+    sc.view_settings.view_transform = "AgX"
+    sc.view_settings.look = "AgX - Medium High Contrast"
+except TypeError:
+    pass
 sc.render.resolution_percentage = 100
 try:
     sc.render.image_settings.media_type = "VIDEO"
